@@ -67,6 +67,8 @@ Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回�
 | `com.ktcp.video` | `.receiver.AutoBootReceiver` | 自启 |
 | `com.cibn.tv` | `com.yunos.tv.yingshi.boutique.boot.TotalActionReceiver` | CIBN 酷喵自启 |
 
+⚠️ **12-21 16:09 极光应用内更新到 20.7.0.1009 后，`AutoBootReceiver` 被重置为 enabled**（另 3 个仍 disabled）。已重新 `pm disable`，复查 4 个 BOOT 接收器全部 disabled、`enabledComponents` 为空。教训：**应用更新会重置部分组件的禁用状态，升级后必须复查**。
+
 ### CIBN 酷喵保活/推送组件（19 个，12-21）
 
 用户实测「打开酷喵再退出」后进程仍存活；`am force-stop com.cibn.tv` 后 3/6/10 秒反复复活（PID 一直换）。根因是应用自带守护 `AliveService` + 阿里系 SDK 互拉。分两批 root `pm disable`，最终强停后 8 秒、18 秒均不再复活；重新启动酷喵焦点正常在 HomeActivity，功能未坏。
@@ -134,7 +136,7 @@ Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回�
 | Aerial Lite 桌面 | `app.orchard.tv.lite` | 2.33 | 校验失败，root 直接 cp 到 `/system/app/` + 重启 |
 | 当贝市场极速版 | `com.dbappstore.lite` | 4.3.1 | adb install |
 | CIBN 酷喵 | `com.cibn.tv` | 14.0.1.3 | adb install |
-| 云视听极光 | `com.ktcp.video` | 20.6.0.1011 | adb install |
+| 云视听极光 | `com.ktcp.video` | 20.7.0.1009 | adb install，12-21 16:09 应用内更新（原 20.6.0.1011） |
 
 ## 桌面
 

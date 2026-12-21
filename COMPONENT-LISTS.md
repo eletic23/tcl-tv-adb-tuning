@@ -6,7 +6,7 @@
 
 下面的清单全部从 `dumpsys package` 实测挖出、逐组件验证过：**禁用后强停不再复活，应用仍能正常打开看片**。
 
-> **版本强绑定**：清单对应 `com.cibn.tv` v14.0.1.3、`com.ktcp.video` v20.6.0.1011、Android 4.2.1。应用升级后组件名可能变，用前先用文末方法重新核对，不要盲抄。
+> **版本强绑定**：清单对应 `com.cibn.tv` v14.0.1.3、`com.ktcp.video` v20.7.0.1009、Android 4.2.1。应用升级后组件名可能变，且**升级会把已禁组件重置为 enabled**（实测极光 v20.6→20.7 后 `AutoBootReceiver` 复活），用前先用文末方法重新核对，不要盲抄。
 
 ## 一、CIBN 酷喵 `com.cibn.tv` v14.0.1.3
 
@@ -54,7 +54,7 @@
 
 **实测 disabled 总数**：19 个（上表 20 行中 `ChannelService` 仍 enabled）+ 开机自启 1 个 = 20 个。
 
-## 二、云视听极光 `com.ktcp.video` v20.6.0.1011
+## 二、云视听极光 `com.ktcp.video` v20.7.0.1009
 
 注册 4 个 BOOT_COMPLETED 接收器，全部禁用，不影响应用正常打开：
 
@@ -64,6 +64,8 @@
 | `com.tencent.qqlivetv.keeplive.receiver.BootReceiver` | 保活 |
 | `com.tencent.qqlivetv.android.recommendation.RecommendReceiver` | 推荐位 |
 | `.receiver.AutoBootReceiver` | 自启 |
+
+⚠️ **升级实测**：v20.6.0.1011 → v20.7.0.1009 应用内更新后，仅 `AutoBootReceiver` 被重置为 enabled（另 3 个保持 disabled）。重新 `pm disable` 后复查 4 个全 disabled。`AutoBootReceiver` 还监听 `CONNECTIVITY_CHANGE`（网络变化触发），务必确认它是 disabled。关掉极光后进程无守护复活（不同于酷喵）。
 
 ## 三、系统开机自启组件（TCL `rtd299x_tv030`）
 
