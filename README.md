@@ -1,0 +1,101 @@
+# TCL 电视 adb 远程运维
+
+针对 TCL `rtd299x_tv030`（Android 4.2.1 / API 17 / 1GB RAM）的实测运维手册。记录一条能跑通的异地 adb 链路，以及在这台老电视上做去广告、精简桌面、装 TV 应用、禁自启的完整流程和踩坑。
+
+这不是通用教程。所有命令都在真机验证过，写的是「能跑通的版本」和「踩过的坑」。
+
+## 为什么需要它
+
+这台电视的现状是：
+
+- 电脑和电视跨网段，电脑直连电视不通；手机同时在 ZeroTier 和电视局域网，用手机做 TCP 中继才能连上。
+- 系统太老：Android 4.2.1，没有 `cmd`、`pm set-home-activity`、`appops`、`pm hide`，也没有 `md5sum`。
+- 出厂桌面广告多、自启多，1GB RAM 开机后被吃到只剩几十 MB。
+- 官方 root 通道不存在，但固件里留了 setuid 后门 `tclsu`。
+
+本仓库把这些环境限制和对应解法收敛成一份可复用的手册。
+
+## 适用设备与环境
+
+| 项 | 值 |
+|---|---|
+| 电视 | TCL `rtd299x_tv030`，Android 4.2.1 / API 17，约 1GB RAM，ADB 端口 5555 常开 |
+| 电脑 | Windows + Git Bash，adb 1.0.41（`C:/tools/platform-tools/adb.exe`） |
+| 手机 | 无 root，装 ZeroTier 和 toybox `nc`，同时连 ZeroTier 与电视局域网 |
+| 网络 | 电脑 `192.168.31.x`（ZT `192.168.168.2`）；手机 ZT `192.168.168.11`；电视在手机局域网（如 `192.168.10.6`） |
+| 已验证工具 | `tclsu` 提权、`pm disable-user`、`pm disable <包>/<组件>`、物理删 `/system/app/*.apk` |
+
+## 五条主线
+
+1. **建链路**：ZeroTier + 手机 `nc` 中继，跨网段连到电视 adb。
+2. **取 root**：用固件自带的 `/system/xbin/tclsu` 提权，绕过无 root 时 ROM 对 `pm` 的拦截。
+3. **盘点决策**：抓包清单、内存占用、自启接收器、显示名与包名映射，产出带编号的候选清单后再动手。
+4. **执行**：禁用包或组件、备份后物理删 APK、装 TV 应用、切默认桌面。
+5. **重启验证**：重启后复查禁用状态、进程、焦点、内存，确认修改持久化。
+
+## 快速开始
+
+以下是链路建立的最短路径。端口和 IP 每次都要重新确认，禁止套用旧值。
+
+```sh
+# 1. 从手机「无线调试」页读当前 adb 端口（每次重开都会变），连手机
+adb connect 192.168.168.11:{手机端口}
+
+# 2. 在手机上起 nc 中继，把电视的 5555 暴露到 15556
+adb -s 192.168.168.11:{手机端口} shell \
+  "nc -L -p 15556 -s 192.168.168.11 nc {电视IP} 5555 >/dev/null 2>&1 &"
+
+# 3. 连电视，验证型号
+adb connect 192.168.168.11:15556
+adb -s 192.168.168.11:15556 shell getprop ro.product.model
+# 期望返回 rtd299x_tv030
+```
+
+链路断了先查 `adb -s 192.168.168.11:{手机端口} shell pidof nc`。中继进程丢失比 ZeroTier 掉线更常见。封装好的 `scripts/tv_relay.sh` 支持 start / status / stop，端口和 IP 用环境变量覆盖。
+
+取 root 用逐行喂命令的方式，`tclsu -c` 在这台机器上不可用：
+
+```sh
+printf 'id\n' | adb -s 192.168.168.11:15556 shell tclsu
+# 期望 uid=0(root)
+```
+
+## 目录结构
+
+```
+.
+├── SKILL.md                 # 六步主线流程、完成判据、高频坑速查表
+├── references/
+│   ├── link.md              # 链路拓扑、端口变化史、HTTP 中继传大文件
+│   ├── root.md              # tclsu 后门细节与调用陷阱
+│   ├── packages.md          # 包清单、禁用档位、物理删除清单、回滚
+│   ├── autostart.md         # 自启扫描方法、BOOT_COMPLETED 接收器清单、禁用记录
+│   └── apps.md              # TV 应用装法、桌面切换、默认桌面持久化
+└── scripts/
+    ├── tv_relay.sh          # 链路 start / status / stop
+    └── test_tv_relay.sh     # 链路脚本测试
+```
+
+作为 WorkBuddy skill 使用时，把整个仓库放到 `~/.workbuddy/skills/tcl-tv-adb-tuning/`。技能设为手动调用（`disable-model-invocation: true`），不会自动触发。
+
+## 高频坑速查
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 电视 adb `offline` | 手机 nc 中继被清掉 | 手机 `pidof nc` 查；重建中继；端口从截图重新读 |
+| `pm disable-user` 报 Killed 137 | 无 root，TCL ROM 拦截 | 用 `tclsu` 提权后重试 |
+| `tclsu -c '...'` 报 no such file | 后门不支持带空格的 `-c` 串 | `printf 'cmd\n' \| adb shell tclsu` 逐行喂 |
+| `INSTALL_FAILED_VERIFICATION_FAILURE` | framework 层校验 | root 下 `cp` 到 `/system/app` + `chmod 644` + 重启 |
+| 遥控失效、桌面卡死 | 禁用了 `com.tcl.cyberui` | `pm enable com.tcl.cyberui` + 重启 |
+| `adb pull` 路径报 `C:/.../sdcard` | MSYS 路径转换 | `export MSYS_NO_PATHCONV=1` |
+| 后台起 wget 只下到部分 | 命令返回后进程被清理 | 前台 adb shell + run_in_background |
+| 电视无 `md5sum` / `sort` | toybox 精简 | 用 `cmp` 校验；`du` 结果拉回本地排序 |
+
+## 边界与安全
+
+- 这些操作会改系统分区。动手前先备份 APK，回滚凭据留在电视 `/sdcard/apk-backup/`，不要清。
+- 核心包勿动：`com.tcl.cyberui`（桌面）、`com.tcl.tv`、`com.tcl.settings`、`com.tcl.tvos.*`、`com.android.*`。禁用桌面会导致遥控卡死。
+- 投屏组 `com.tcl.airplay.*` / `com.tcl.dongle.*` 默认保留。
+- 禁用组件用 `pm disable <包>/<组件>`，保留应用本体可用，优先于禁用整个应用或删 APK。
+- 物理删 APK 只针对 system uid / persistent 自启这类 `disable-user` 挡不住的进程。
+- 仅用于自有设备。第三方 APK 的来源和签名自行核验。
