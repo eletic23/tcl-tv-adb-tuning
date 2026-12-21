@@ -44,7 +44,7 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 
 ## 本机实测台账
 
-`DEVICE-STATE.md` 记录这台 `rtd299x_tv030` 实际做过哪些改动——禁用的包和组件、物理删的 APK、装的应用、默认桌面、回滚方式。方法论看本 README 和 `SKILL.md`，当前状态看台账。
+[DEVICE-STATE.md](DEVICE-STATE.md) 记录这台 `rtd299x_tv030` 实际做过哪些改动——禁用的包和组件、物理删的 APK、装的应用、默认桌面、回滚方式。方法论看本 README 和 [SKILL.md](SKILL.md)，当前状态看台账。
 
 ## 五条主线
 
