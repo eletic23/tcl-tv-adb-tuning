@@ -46,6 +46,10 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 
 [DEVICE-STATE.md](DEVICE-STATE.md) 记录这台 `rtd299x_tv030` 实际做过哪些改动——禁用的包和组件、物理删的 APK、装的应用、默认桌面、回滚方式。方法论看本 README 和 [SKILL.md](SKILL.md)，当前状态看台账。
 
+## 禁用组件清单
+
+[COMPONENT-LISTS.md](COMPONENT-LISTS.md) 是按应用分组的 TV 组件禁用清单——酷喵、极光的实测保活组件全名，系统自启接收器，关键词判定表，以及「没有现成清单时怎么自己挖」的方法。网上这类清单多为手机 App，TV 版资料稀少，这份是 `dumpsys` 实测逐组件验证的结果。
+
 ## 五条主线
 
 1. **建链路**：ZeroTier + 手机 `nc` 中继，跨网段连到电视 adb。
@@ -88,6 +92,7 @@ printf 'id\n' | adb -s 192.168.168.11:15556 shell tclsu
 ├── README.md                # 本文件，适用性判定 + 快速开始 + 坑速查
 ├── SKILL.md                 # 六步主线流程、完成判据、高频坑速查表
 ├── DEVICE-STATE.md          # 本机实测台账：实际改了什么、怎么回滚
+├── COMPONENT-LISTS.md       # TV 应用禁用组件清单 + 自挖方法（核心价值页）
 ├── LICENSE                  # MIT
 ├── references/
 │   ├── link.md              # 链路拓扑、端口变化史、HTTP 中继传大文件
