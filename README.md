@@ -1,8 +1,25 @@
-# TCL 电视 adb 远程运维
+# TCL 老电视 adb 去广告与精简运维
 
-针对 TCL `rtd299x_tv030`（Android 4.2.1 / API 17 / 1GB RAM）的实测运维手册。记录一条能跑通的异地 adb 链路，以及在这台老电视上做去广告、精简桌面、装 TV 应用、禁自启的完整流程和踩坑。
+Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地中继、`tclsu` root 提权、系统包与自启组件禁用、物理删 APK、TV 应用侧载、默认桌面切换。针对 TCL `rtd299x_tv030`（Android 4.2.1 / 1GB RAM）实测验证。
+
+关键词：TCL 电视去广告、Android 4.2 老电视、adb 远程运维、tclsu root、ZeroTier 异地 adb、智能电视精简、开机自启治理、TV 应用侧载、Aerial Lite 桌面。
 
 这不是通用教程。所有命令都在真机验证过，写的是「能跑通的版本」和「踩过的坑」。
+
+## 适用性判定
+
+先看这张表，30 秒判断本仓库能不能用在你设备上。
+
+| 判定项 | 本仓库适用 | 不适用 |
+|---|---|---|
+| 系统版本 | Android 4.2 / API 17（无 `cmd`、无 `appops`、无 `pm set-home-activity`） | Android 5.0 以上，直接用新版 `cmd package` 工具链更省事 |
+| 机型 | TCL `rtd299x_tv030`（Realtek 芯片，2016 年前后 eng ROM） | 其他品牌或 TCL 其他机型，`tclsu` 后门不一定存在 |
+| Root | 固件自带 `/system/xbin/tclsu`（setuid root） | 无此后门且无法解锁，系统包禁用会被 ROM 拦截 |
+| ADB | 电视 5555 端口常开，允许 shell | ADB 关闭或只开放受限权限 |
+| 网络 | 电脑与电视跨网段，需 ZeroTier + 手机中继 | 电脑与电视同局域网，直接 `adb connect <电视IP>:5555` 即可 |
+| 目标 | 去广告、精简桌面、禁自启、侧载 TV 应用 | 只要清理缓存，用电视自带清理工具即可 |
+
+**不匹配时的出路**：Android 5+ 的电视看 `Gathin23/cleanyourtv` 和 GenTV 桌面；没有 `tclsu` 的 TCL 机型走 DNS 层广告拦截（AdGuard Home / Pi-hole）和电视自带隐私开关；只清缓存不需要本仓库。
 
 ## 为什么需要它
 
@@ -68,7 +85,10 @@ printf 'id\n' | adb -s 192.168.168.11:15556 shell tclsu
 
 ```
 .
+├── README.md                # 本文件，适用性判定 + 快速开始 + 坑速查
 ├── SKILL.md                 # 六步主线流程、完成判据、高频坑速查表
+├── DEVICE-STATE.md          # 本机实测台账：实际改了什么、怎么回滚
+├── LICENSE                  # MIT
 ├── references/
 │   ├── link.md              # 链路拓扑、端口变化史、HTTP 中继传大文件
 │   ├── root.md              # tclsu 后门细节与调用陷阱
