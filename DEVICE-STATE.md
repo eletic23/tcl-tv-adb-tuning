@@ -48,9 +48,11 @@ Root 下 `pm disable-user <包>`。回滚：`pm enable <包>`（root 下执行�
 
 > 第三批原本禁了 10 个，其中 6 个（xiri2.system / voicemanager / itvs / tlrclient / mtkVersionUpdate / showcome）因 `disable-user` 挡不住 system uid 自启，改为物理删 APK，见下节。禁用包数因此从 26 降到 20。
 
-## 组件级禁用（10 个，可回滚）
+## 组件级禁用（29 个，可回滚）
 
-Root 下 `pm disable <包>/<组件>`，只禁接收器，应用本体可用。回滚：`pm enable <包>/<组件>`。
+Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回滚：`pm enable <包>/<组件>`。
+
+### 开机自启接收器（10 个，12-20/21）
 
 | 包 | 组件 | 用途 |
 |---|---|---|
@@ -65,9 +67,41 @@ Root 下 `pm disable <包>/<组件>`，只禁接收器，应用本体可用。�
 | `com.ktcp.video` | `.receiver.AutoBootReceiver` | 自启 |
 | `com.cibn.tv` | `com.yunos.tv.yingshi.boutique.boot.TotalActionReceiver` | CIBN 酷喵自启 |
 
+### CIBN 酷喵保活/推送组件（19 个，12-21）
+
+用户实测「打开酷喵再退出」后进程仍存活；`am force-stop com.cibn.tv` 后 3/6/10 秒反复复活（PID 一直换）。根因是应用自带守护 `AliveService` + 阿里系 SDK 互拉。分两批 root `pm disable`，最终强停后 8 秒、18 秒均不再复活；重新启动酷喵焦点正常在 HomeActivity，功能未坏。
+
+**第一批 10 个**（阿里推送/埋点 SDK，禁完仍复活，非根因）
+- `com.taobao.accs.ServiceReceiver`
+- `com.taobao.agoo.AgooCommondReceiver`
+- `com.taobao.accs.ChannelService` ← 实测仍 enabled，本条未生效
+- `com.taobao.tao.powermsg.PowerMsgReceiver`
+- `com.alibaba.analytics.AnalyticsService`
+- `org.android.agoo.accs.AgooService`
+- `com.taobao.accs.data.MsgDistributeService`
+- `com.taobao.orange.service.OrangeApiService`
+- `com.taobao.orange.accssupport.OrangeAccsService`
+- `com.taobao.agoo.TaobaoMessageIntentReceiverService`
+
+**第二批 10 个**（真正的守护/保活，禁完断根）
+- `com.cibn.tv.daemon.AliveService` ← 元凶，应用自己的保活守护
+- `com.aliott.agileplugin.dynamic.component.Dynamic00000Service`
+- `mtopsdk.xstate.XStateService`
+- `anetwork.channel.aidl.NetworkService`
+- `com.yunos.tv.yingshi.boutique.bundle.inavAd.dau.agoo.UserSignInOutReceiver`
+- `com.youku.tv.nma.NmaReceiver`
+- `com.youku.tv.threadhook.ThreadHookerService`
+- `com.aliott.p2p.RemoteBackgroundService`
+- `com.aliott.p2p.RemoteP2pService`
+- `com.aliott.m3u8Proxy.p2pvideocache.BackgroundProxyService`
+
+另：`com.youku.ott.remotelog.service.AssistantService` 路径写错，未禁成。上表 19 个（`TotalActionReceiver` 已在上面开机自启节计入）是 `dumpsys package com.cibn.tv` 实际确认 disabled 的清单；`ChannelService` 是唯一仍 enabled 的推送组件，未断干净但已不影响保活。
+
 **保留未禁**：`com.dongle.server/.BootReceiver` —— 疑似无线显示/投屏相关，与「投屏不动」要求冲突，留着。
 
 持久化位置：`/data/system/users/0/package-restrictions.xml` 的 `<disabled-components>` 段，重启后复查确认写入。
+
+**现成规则参考（搜网友整理，TV 版 applicable 的少）**：LetITFly BBS 是 My Android Tools 的规则库，但主流是手机 App（QQ/微信/UC/淘宝），TV 版只有零星条目（如斗鱼 TV `tv.douyu` 服务全禁、B站保留 `IjkMediaPlayerService`/`VideoDownloadService`）。通用规律：带 `push`/`ad`/`update`/`daemon`/`Alive`/`accs`/`agoo`/`analytics`/`XState` 的服务和接收器可禁，核心播放/下载服务保留。酷喵这 19 个是本机 `dumpsys` 实测挖出来的，没有现成 TV 版清单可抄。
 
 ## 物理删除 APK（9 个，备份可回滚）
 
@@ -118,7 +152,7 @@ Root 下 `pm disable <包>/<组件>`，只禁接收器，应用本体可用。�
 |---|---|---|
 | 空闲内存 MemFree | 54MB | 393MB |
 | 禁用包 | 0 | 20 |
-| 禁用组件 | 0 | 10 |
+| 禁用组件 | 0 | 29（开机自启 10 + 酷喵保活 19）|
 | 物理删 APK | 0 | 9 |
 | 开机自启进程 | 90 秒内 105 个 | 6 个自启 APK 删除后对应进程消失 |
 
