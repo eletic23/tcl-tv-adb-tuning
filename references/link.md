@@ -1,6 +1,37 @@
 # 链路：拓扑、变化史、大文件传输
 
-## 拓扑
+## 首选：电视 ZeroTier 直连（2026-12-22 起，跳过手机）
+
+电视跑 ZeroTier 官方 armhf 静态二进制（非 APK，无桌面图标），直连地址 `192.168.168.10:5555`。手机中继降级为备用。
+
+```bash
+# 电脑直连（无需手机）
+adb kill-server && adb start-server          # 若 ping 通但 adb 超时，先清 server 坏状态
+adb connect 192.168.168.10:5555
+adb -s 192.168.168.10:5555 shell getprop ro.product.model
+```
+
+**电视侧 daemon 管理**（需 root，通过任一可用链路）：
+```bash
+# 启动（关键：必须 setsid，不能用 & —— tclsu 管道退出会 SIGHUP 杀掉）
+setsid /data/local/zerotier/zerotier-one /data/local/zerotier >/data/local/zerotier/ztd.log 2>&1 </dev/null
+
+# 重启后 /dev/net/tun 节点消失，需重建（内核已注册 200 tun，只缺节点）
+mkdir -p /dev/net && mknod /dev/net/tun c 10 200 && chmod 666 /dev/net/tun
+
+# 查状态
+printf '/data/local/zerotier/zerotier-cli -D/data/local/zerotier listnetworks\nexit\n' | adb -s {设备} shell tclsu
+```
+
+**开机自启**：`/system/etc/install-recovery.sh`（`/init.rc` 的 `service flash_recovery` 钩子，Android 4.2 标准入口），内容 sleep 15 等 /data → 重建 tun → setsid 启 daemon → 日志重定向。脚本见 `scripts/install-recovery.sh`。
+
+关键坑：
+- `setsid -f` 不可用（busybox setsid 不支持 `-f`，报 `can't execute '-f'`）；nohup 不存在。
+- ping 通但 adb 超时：`/dev/tcp/IP/5555` 测试若 OPEN，就是 adb server 坏状态，kill-server 重来。
+- daemon RSS 实测 5.6MB，内存开销可忽略。
+- 授权节点在 ZeroTier 管理后台（Network ID `233ccaac27a7ccaa`），电视节点 ID `869cba2fc1`。
+
+## 拓扑（备用：手机中继，2026-12-22 前主用）
 
 ```
 电脑 (192.168.31.199 / ZT 192.168.168.2)
@@ -37,9 +68,10 @@ adb -s 192.168.168.11:15556 shell getprop ro.product.model
 |---|---|---|---|
 | 12-19 | 41657 → 42453 | 192.168.10.5 | 192.168.10.6 |
 | 12-20 | 37459 | 192.168.10.3 | 192.168.10.12 / .13（双 IP），.6 已关 |
-| 12-21 | 34729 → 43897 | 192.168.10.5 | 192.168.10.6 |
+| 12-21 | 34729 → 43897 → 43759 | 192.168.10.5 | 192.168.10.6 |
+| 12-22 | 33549（手机中继备用） | 192.168.10.5 | ZT 直连 `192.168.168.10:5555` |
 
-结论：**每次都从手机截图读端口，从 adb 扫描确认电视 IP，禁止套旧值**。
+结论：**优先用电视 ZT 直连；走手机中继时每次从手机截图读端口，禁止套旧值**。
 
 ## 断链排查顺序
 
