@@ -50,16 +50,17 @@ Root 下 `pm disable-user <包>`。回滚：`pm enable <包>`（root 下执行�
 
 > 第三批原本禁了 10 个，其中 6 个（xiri2.system / voicemanager / itvs / tlrclient / mtkVersionUpdate / showcome）因 `disable-user` 挡不住 system uid 自启，改为物理删 APK，见下节。禁用包数因此从 26 降到 20。
 
-## 组件级禁用（29 个，可回滚）
+## 组件级禁用（30 个，可回滚）
 
 Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回滚：`pm enable <包>/<组件>`。
 
-### 开机自启接收器（10 个，12-20/21）
+### 开机自启接收器（11 个，12-20/21/22）
 
 | 包 | 组件 | 用途 |
 |---|---|---|
 | `com.tcl.xian.StartandroidService` | `.StartBroadcastReceiver` | 开机自启服务 |
 | `com.tcl.vod` | `.BootCompletedReceiver` | TCL 点播自启 |
+| `com.tcl.vod` | `com.tencent.ktsdk.report.MtaPkgReceiver` | 腾讯 MTA 统计上报，BOOT_COMPLETED 拉起 `MtaReportService`（12-22 补禁） |
 | `com.tcl.servicedetect` | `.broadcastreceiver.ServiceDetectReceiver` | 服务检测 |
 | `com.broadcom.bt.app.bt3d` | `.Bluetooth3DReceiver` | 蓝牙 3D 眼镜 |
 | `com.tcl.factory.view` | `.BootUpReceive` | 工程模式 |
@@ -70,6 +71,10 @@ Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回�
 | `com.cibn.tv` | `com.yunos.tv.yingshi.boutique.boot.TotalActionReceiver` | CIBN 酷喵自启 |
 
 ⚠️ **12-21 16:09 极光应用内更新到 20.7.0.1009 后，`AutoBootReceiver` 被重置为 enabled**（另 3 个仍 disabled）。已重新 `pm disable`，复查 4 个 BOOT 接收器全部 disabled、`enabledComponents` 为空。教训：**应用更新会重置部分组件的禁用状态，升级后必须复查**。
+
+⚠️ **12-22 补禁 `MtaPkgReceiver`**：之前以为禁用 `com.tcl.vod/.BootCompletedReceiver` 就断了点播自启，实测开机后 `com.tcl.vod` 进程仍常驻 36MB。查 `dumpsys activity services com.tcl.vod` 定位到真正拉起者是同包内另一个 BOOT_COMPLETED 接收器 `com.tencent.ktsdk.report.MtaPkgReceiver` → `MtaReportService`。补禁后 `am force-stop com.tcl.vod`，T+3/8/18 秒均 GONE、服务列表清空。教训：**同一包的多个 BOOT_COMPLETED 接收器要逐个核对，不能只禁一个就收工**。
+
+> 同日只读探测 `com.tcl.cyberui`（104MB，2 进程）：`userId=1000 / sharedUser=android.uid.system`，持有 `com.tcl.ShortcutKey`、`INJECT_EVENTS`、`MANAGE_APP_TOKENS` 等权限，`.StartUpReceiver` 监听 `BOOT_P0`/`BOOT_COMPLETED`/`STR_RESUME_COMPLETED` 等 6 个广播——它是系统桌面 + 遥控快捷键分发 + 休眠唤醒中枢，之前整包禁用导致遥控失效的根因即在此。**保持 enabled=1 不动**；`:remote` 进程 28MB 由主进程 bind 的 `LauncherUpdateService` 撑起，收益小风险高，未动。
 
 ### CIBN 酷喵保活/推送组件（19 个，12-21）
 
@@ -156,7 +161,7 @@ Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回�
 |---|---|---|
 | 空闲内存 MemFree | 54MB | 393MB |
 | 禁用包 | 0 | 20 |
-| 禁用组件 | 0 | 29（开机自启 10 + 酷喵保活 19）|
+| 禁用组件 | 0 | 30（开机自启 11 + 酷喵保活 19）|
 | 物理删 APK | 0 | 9 |
 | 开机自启进程 | 90 秒内 105 个 | 6 个自启 APK 删除后对应进程消失 |
 

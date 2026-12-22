@@ -75,6 +75,7 @@ Root 下 `pm disable 包/组件`，只禁接收器，应用本体可用。
 |---|---|---|
 | `com.tcl.xian.StartandroidService` | `.StartBroadcastReceiver` | 开机自启服务 |
 | `com.tcl.vod` | `.BootCompletedReceiver` | TCL 视频点播自启 |
+| `com.tcl.vod` | `com.tencent.ktsdk.report.MtaPkgReceiver` | 腾讯 MTA 上报，开机拉起 `MtaReportService`，实测是 36MB 常驻进程的真正根因 |
 | `com.tcl.servicedetect` | `.broadcastreceiver.ServiceDetectReceiver` | 服务检测 |
 | `com.broadcom.bt.app.bt3d` | `.Bluetooth3DReceiver` | 蓝牙 3D 眼镜 |
 | `com.tcl.factory.view` | `.BootUpReceive` | 工程模式 |
@@ -85,6 +86,19 @@ Root 下 `pm disable 包/组件`，只禁接收器，应用本体可用。
 - `com.dongle.server/.BootReceiver` — 疑似投屏/无线显示相关，按「投屏不动」要求保留
 - `com.tcl.airplay.sink` + `com.tcl.airplay.audioSink` — 投屏组
 - `com.tcl.cyberui/.StartUpReceiver` — 桌面核心，禁用会导致遥控异常
+
+### 动手前先判「系统中枢」还是「普通常驻」（12-22 实测）
+
+同样占内存，处理方式完全不同。先查三项再决定：
+
+1. `dumpsys package <包>` 看 `userId` / `sharedUser` / `pkgFlags`：`userId=1000` + `sharedUser=android.uid.system` 是系统身份，再查是否持有 `com.tcl.ShortcutKey`、`INJECT_EVENTS`、`MANAGE_APP_TOKENS` 等按键/窗口权限。
+2. `dumpsys activity services <包>` 看**具体是哪个 Service 撑起进程**，`ServiceRecord` 的 `processName` 和 `createTime` 能定位常驻根因。
+3. `dumpsys package` 全机 BOOT_COMPLETED 段核对**同一包内有几个接收器**，别禁一个就以为断了自启。
+
+| 包 | 内存 | 判定 | 处理 |
+|---|---|---|---|
+| `com.tcl.vod` | 36MB | `u0_a21` 普通 uid、无 sharedUser/依赖；真凶是 `MtaPkgReceiver` → `MtaReportService` | 禁单个接收器 + force-stop，进程不复活 |
+| `com.tcl.cyberui` | 104MB（2 进程） | `uid=1000 / android.uid.system`，持快捷键与事件注入权限，`.StartUpReceiver` 管 `BOOT_P0`/`BOOT_COMPLETED`/`STR_RESUME_COMPLETED` 等 6 个广播 | 系统按键+桌面+唤醒中枢，**保持不动**；整包禁用必致遥控失效 |
 
 ## 四、没有现成清单时，怎么自己挖
 
