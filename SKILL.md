@@ -1,6 +1,6 @@
 ---
 name: tcl-tv-adb-tuning
-description: TCL rtd299x_tv030（Android 4.2.1 / API17）老电视的 adb 远程运维手册：经 ZeroTier + 手机 nc 中继建立异地链路、用 tclsu 提权、去广告/精简桌面/装 TV 应用/禁自启的完整流程与踩坑。用户要求操作 TCL 电视、远程 adb 电视、给电视装应用或禁自启时手动调用。
+description: TCL rtd299x_tv030（Android 4.2.1 / API17）老电视的 adb 远程运维手册：电视直连 ZeroTier（手机 nc 中继备用）、用 tclsu 提权、去广告/精简桌面/装 TV 应用/禁自启的完整流程与踩坑。用户要求操作 TCL 电视、远程 adb 电视、给电视装应用或禁自启时手动调用。
 disable-model-invocation: true
 agent_created: true
 ---
@@ -13,7 +13,7 @@ agent_created: true
 
 - 电视：`rtd299x_tv030`，Android 4.2.1 / API17，约 1GB RAM，ADB 端口 5555 常开。
 - 环境：Windows + Git Bash；电脑 `C:/tools/platform-tools/adb.exe`（1.0.41）。
-- 用户网络：电脑在 `192.168.31.x`（ZT `192.168.168.2`），手机 Mi14Pro 在另一局域网（ZT `192.168.168.11`），电视在手机局域网（如 `192.168.10.6`）。电脑与电视跨网段，直连不通。
+- 用户网络：电脑在 `192.168.31.x`（ZT `192.168.168.2`），电视跑 ZeroTier 静态二进制拿到 ZT `192.168.168.10`（主链路），手机 Mi14Pro（ZT `192.168.168.11`）仅无 ZT 时做 nc 中继备用。电视局域网 `192.168.10.6`。
 - 系统限制：无 `cmd`、无 `pm set-home-activity`、无 `appops`、无 `pm hide`、本机 `pm` 无 `--user` 参数、无 `md5sum`、toybox 无 `sort`。写命令前先确认该版本是否支持。
 
 ## 流程总览
@@ -26,16 +26,26 @@ agent_created: true
 
 ### 1. 建立并恢复 adb 链路
 
-电脑无法直连电视。手机同时在 ZT 和电视局域网，用手机上的 toybox `nc` 做用户态 TCP 中继。
+**首选：电视 ZT 直连**。电视跑 ZeroTier 官方 armhf 静态二进制（非 APK、无桌面图标），电脑直连 ZT 地址：
 
-步骤：
-1. 从手机「无线调试」页读取当前 adb 端口（**每次重开都会变**，历史值 41657→42453→37459→34729→43897）。
+```sh
+adb connect 192.168.168.10:5555
+adb -s 192.168.168.10:5555 shell getprop ro.product.model   # rtd299x_tv030
+```
+
+- ping 通但 adb 超时：先 `adb kill-server && adb start-server`。
+- daemon 被 SIGHUP 杀掉：`pidof zerotier-one` 为空时，用 `setsid` 重启（**不能用 `&`**，会被管道退出信号杀掉；`setsid -f` 在此 busybox 不支持）。
+- 重启后 `/dev/net/tun` 消失，需 `mknod /dev/net/tun c 10 200` + `chmod 666`。
+- 开机自启已部署在 `/system/etc/install-recovery.sh`（`flash_recovery` 钩子），脚本 `scripts/install-recovery.sh`。
+
+**备用：手机 nc 中继**（无 ZT 直连时）：
+1. 从手机「无线调试」页读当前端口（**每次重开都会变**，历史值 41657→42453→37459→34729→43897→43759→33549）。
 2. `adb connect 192.168.168.11:{手机端口}` 连手机。
 3. 手机内起中继：`adb -s {手机} shell "nc -L -p 15556 -s 192.168.168.11 nc {电视IP} 5555 >/dev/null 2>&1 &"`。
 4. `adb connect 192.168.168.11:15556` 连电视。
-5. 验证 `adb -s 192.168.168.11:15556 shell getprop ro.product.model` 返回 `rtd299x_tv030`。
+5. 验证 `getprop ro.product.model` 返回 `rtd299x_tv030`。
 
-**链路断了先查 `pidof nc`**——中继进程丢失比 ZT 掉线更常见。端口和电视 IP 每次都要重新确认，禁止套用旧值。已封装脚本 `scripts/tv_relay.sh`（start/status/stop，环境变量覆盖端口/IP）。
+**链路断了**：走中继时先查 `pidof nc`（中继丢失比 ZT 掉线更常见）；走直连时先查 `pidof zerotier-one`。端口和电视 IP 每次重新确认，禁止套旧值。脚本 `scripts/tv_relay.sh`（中继 start/status/stop）。
 
 完成判据：`adb devices` 中电视地址状态为 `device`，`getprop` 返回正确型号。
 
@@ -127,7 +137,9 @@ adb -s {电视} shell "am start -a android.intent.action.MAIN -c android.intent.
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 电视 adb `offline` | 手机 nc 中继被清掉 | 手机 `pidof nc` 查；重建中继；端口从截图重新读 |
+| ZT 直连 `offline` | zerotier daemon 被 SIGHUP 杀 | 电视 `pidof zerotier-one`；setsid 重启 + 重建 tun |
+| ping 通 ZT 地址但 adb 超时 | adb server 坏状态 | `adb kill-server && adb start-server` 再 connect |
+| 手机中继 `offline` | 手机 nc 中继被清掉 | 手机 `pidof nc` 查；重建中继；端口从截图重新读 |
 | `pm disable-user` 报 Killed 137 | 无 root，TCL ROM 拦截 | 用 tclsu 提权后重试 |
 | `tclsu -c '...'` 报 no such file | 后门不支持 -c 带空格串 | `printf 'cmd\n' \| adb shell tclsu` 逐行喂 |
 | `INSTALL_FAILED_VERIFICATION_FAILURE` | framework 层校验 | root 下 cp 到 `/system/app` + 重启 |
@@ -138,9 +150,13 @@ adb -s {电视} shell "am start -a android.intent.action.MAIN -c android.intent.
 
 ## 脚本与参考
 
-- `scripts/tv_relay.sh`：链路 start/status/stop，环境变量覆盖端口和 IP。
+- `scripts/tv_relay.sh`：手机中继 start/status/stop，环境变量覆盖端口和 IP。
 - `scripts/test_tv_relay.sh`：链路脚本的测试。
-- `references/link.md`：链路拓扑、端口变化史、HTTP 中继传大文件。
+- `scripts/scan_autostart.sh`：一键自启扫描（权限/接收器/禁用状态/RSS/守护测试），`--revival` 附加守护测试。
+- `scripts/test_scan_autostart.sh`：自启扫描脚本测试（6 断言）。
+- `scripts/install-recovery.sh`：ZT daemon 开机自启（部署到 `/system/etc/install-recovery.sh`）。
+- `scripts/test_zerotier_autostart.sh`：自启脚本测试（10 断言）。
+- `references/link.md`：ZT 直连、手机中继、端口变化史、HTTP 中继传大文件。
 - `references/root.md`：tclsu 后门细节与调用陷阱。
 - `references/packages.md`：包清单、禁用档位、物理删除清单、回滚。
 - `references/autostart.md`：自启扫描方法、BOOT_COMPLETED 接收器清单、禁用记录。

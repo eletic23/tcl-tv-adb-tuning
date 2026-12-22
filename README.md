@@ -1,8 +1,8 @@
 # TCL 老电视 adb 去广告与精简运维
 
-Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地中继、`tclsu` root 提权、系统包与自启组件禁用、物理删 APK、TV 应用侧载、默认桌面切换。针对 TCL `rtd299x_tv030`（Android 4.2.1 / 1GB RAM）实测验证。
+Android 4.2 / API 17 老电视的 adb 实战手册：电视直连 ZeroTier、`tclsu` root 提权、系统包与自启组件禁用、物理删 APK、TV 应用侧载、默认桌面切换。针对 TCL `rtd299x_tv030`（Android 4.2.1 / 1GB RAM）实测验证。
 
-关键词：TCL 电视去广告、Android 4.2 老电视、adb 远程运维、tclsu root、ZeroTier 异地 adb、智能电视精简、开机自启治理、TV 应用侧载、Aerial Lite 桌面。
+关键词：TCL 电视去广告、Android 4.2 老电视、adb 远程运维、tclsu root、ZeroTier 直连电视、智能电视精简、开机自启治理、TV 应用侧载、Aerial Lite 桌面。
 
 这不是通用教程。所有命令都在真机验证过，写的是「能跑通的版本」和「踩过的坑」。
 
@@ -16,7 +16,7 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 | 机型 | TCL `rtd299x_tv030`（Realtek 芯片，2016 年前后 eng ROM） | 其他品牌或 TCL 其他机型，`tclsu` 后门不一定存在 |
 | Root | 固件自带 `/system/xbin/tclsu`（setuid root） | 无此后门且无法解锁，系统包禁用会被 ROM 拦截 |
 | ADB | 电视 5555 端口常开，允许 shell | ADB 关闭或只开放受限权限 |
-| 网络 | 电脑与电视跨网段，需 ZeroTier + 手机中继 | 电脑与电视同局域网，直接 `adb connect <电视IP>:5555` 即可 |
+| 网络 | 电视能自入 ZeroTier（静态二进制），直连 `192.168.168.x:5555`；无 ZT 时用手机 nc 中继 | 电脑与电视同局域网，直接 `adb connect <电视IP>:5555` 即可 |
 | 目标 | 去广告、精简桌面、禁自启、侧载 TV 应用 | 只要清理缓存，用电视自带清理工具即可 |
 
 **不匹配时的出路**：Android 5+ 的电视看 `Gathin23/cleanyourtv` 和 GenTV 桌面；没有 `tclsu` 的 TCL 机型走 DNS 层广告拦截（AdGuard Home / Pi-hole）和电视自带隐私开关；只清缓存不需要本仓库。
@@ -25,7 +25,7 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 
 这台电视的现状是：
 
-- 电脑和电视跨网段，电脑直连电视不通；手机同时在 ZeroTier 和电视局域网，用手机做 TCP 中继才能连上。
+- 电脑和电视跨网段。电视跑 ZeroTier 静态二进制后直连 `192.168.168.10:5555`；无 ZT 时用手机做 TCP 中继（备用）。
 - 系统太老：Android 4.2.1，没有 `cmd`、`pm set-home-activity`、`appops`、`pm hide`，也没有 `md5sum`。
 - 出厂桌面广告多、自启多，1GB RAM 开机后被吃到只剩几十 MB。
 - 官方 root 通道不存在，但固件里留了 setuid 后门 `tclsu`。
@@ -36,11 +36,12 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 
 | 项 | 值 |
 |---|---|
-| 电视 | TCL `rtd299x_tv030`，Android 4.2.1 / API 17，约 1GB RAM，ADB 端口 5555 常开 |
-| 电脑 | Windows + Git Bash，adb 1.0.41（`C:/tools/platform-tools/adb.exe`） |
-| 手机 | 无 root，装 ZeroTier 和 toybox `nc`，同时连 ZeroTier 与电视局域网 |
-| 网络 | 电脑 `192.168.31.x`（ZT `192.168.168.2`）；手机 ZT `192.168.168.11`；电视在手机局域网（如 `192.168.10.6`） |
-| 已验证工具 | `tclsu` 提权、`pm disable-user`、`pm disable <包>/<组件>`、物理删 `/system/app/*.apk` |
+| 电视 | TCL `rtd299x_tv030`，Android 4.2.1 / API 17，约 1GB RAM，ADB 端口 5555 常开；ZT 直连 `192.168.168.10:5555` |
+| 电脑 | Windows + Git Bash，adb 1.0.41（`C:/tools/platform-tools/adb.exe`），ZT `192.168.168.2` |
+| 手机（备用） | 无 root，装 ZeroTier 和 toybox `nc`，同时连 ZeroTier 与电视局域网，仅无 ZT 直连时做中继 |
+| 网络 | 电视 ZT `192.168.168.10`（主）；手机 ZT `192.168.168.11`（备）；电视局域网 `192.168.10.6` |
+| 已验证工具 | `tclsu` 提权、`pm disable-user`、`pm disable <包>/<组件>`、物理删 `/system/app/*.apk`、ZeroTier armhf 静态二进制 |
+| 自启服务 | `/system/etc/install-recovery.sh`（`flash_recovery` 钩子）拉起 ZT daemon，setsid 脱离终端 |
 
 ## 本机实测台账
 
@@ -52,7 +53,7 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 
 ## 五条主线
 
-1. **建链路**：ZeroTier + 手机 `nc` 中继，跨网段连到电视 adb。
+1. **建链路**：电视跑 ZeroTier 静态二进制直连；无 ZT 时用手机 `nc` 中继。
 2. **取 root**：用固件自带的 `/system/xbin/tclsu` 提权，绕过无 root 时 ROM 对 `pm` 的拦截。
 3. **盘点决策**：抓包清单、内存占用、自启接收器、显示名与包名映射，产出带编号的候选清单后再动手。
 4. **执行**：禁用包或组件、备份后物理删 APK、装 TV 应用、切默认桌面。
@@ -60,7 +61,21 @@ Android 4.2 / API 17 老电视的 adb 实战手册：ZeroTier + 手机 nc 异地
 
 ## 快速开始
 
-以下是链路建立的最短路径。端口和 IP 每次都要重新确认，禁止套用旧值。
+## 首选：电视 ZeroTier 直连
+
+电视跑 ZeroTier 官方 armhf 静态二进制（非 APK，无桌面图标），电脑直接连：
+
+```sh
+adb connect 192.168.168.10:5555
+adb -s 192.168.168.10:5555 shell getprop ro.product.model
+# 期望返回 rtd299x_tv030
+```
+
+若 ping 通但 adb 超时，先 `adb kill-server && adb start-server` 清掉 server 坏状态。
+
+电视侧 daemon 由 `/system/etc/install-recovery.sh` 开机自启；手动启动用 setsid（不能用 `&`，会被 SIGHUP 杀掉），重启后需重建 tun 节点。细节见 [references/link.md](references/link.md)。
+
+## 备用：手机 nc 中继（无 ZT 直连时）
 
 ```sh
 # 1. 从手机「无线调试」页读当前 adb 端口（每次重开都会变），连手机
@@ -73,16 +88,22 @@ adb -s 192.168.168.11:{手机端口} shell \
 # 3. 连电视，验证型号
 adb connect 192.168.168.11:15556
 adb -s 192.168.168.11:15556 shell getprop ro.product.model
-# 期望返回 rtd299x_tv030
 ```
 
-链路断了先查 `adb -s 192.168.168.11:{手机端口} shell pidof nc`。中继进程丢失比 ZeroTier 掉线更常见。封装好的 `scripts/tv_relay.sh` 支持 start / status / stop，端口和 IP 用环境变量覆盖。
+链路断了先查 `adb -s 192.168.168.11:{手机端口} shell pidof nc`。中继进程丢失比 ZeroTier 掉线更常见。封装好的 `scripts/tv_relay.sh` 支持 start / status / stop。
 
-取 root 用逐行喂命令的方式，`tclsu -c` 在这台机器上不可用：
+取 root 用逐行喂命令的方式，`tclsu -c` 在这台机器上不可用（device 用直连或中继地址均可）：
 
 ```sh
-printf 'id\n' | adb -s 192.168.168.11:15556 shell tclsu
+printf 'id\n' | adb -s 192.168.168.10:5555 shell tclsu
 # 期望 uid=0(root)
+```
+
+## 一键扫描自启
+
+```sh
+bash scripts/scan_autostart.sh 192.168.168.10:5555          # 声明权限 + 接收器 + 禁用状态 + RSS
+bash scripts/scan_autostart.sh 192.168.168.10:5555 --revival # 附加守护复活测试（会 force-stop，看片时勿用）
 ```
 
 ## 目录结构
@@ -100,9 +121,13 @@ printf 'id\n' | adb -s 192.168.168.11:15556 shell tclsu
 │   ├── packages.md          # 包清单、禁用档位、物理删除清单、回滚
 │   ├── autostart.md         # 自启扫描方法、BOOT_COMPLETED 接收器清单、禁用记录
 │   └── apps.md              # TV 应用装法、桌面切换、默认桌面持久化
-└── scripts/
-    ├── tv_relay.sh          # 链路 start / status / stop
-    └── test_tv_relay.sh     # 链路脚本测试
+├── scripts/
+│   ├── tv_relay.sh          # 手机中继 start / status / stop（备用）
+│   ├── test_tv_relay.sh     # 链路脚本测试
+│   ├── scan_autostart.sh    # 一键自启扫描：权限/接收器/禁用状态/RSS/守护测试
+│   ├── test_scan_autostart.sh # 自启扫描脚本测试（6 断言）
+│   ├── install-recovery.sh  # ZT daemon 开机自启（部署到 /system/etc/）
+│   └── test_zerotier_autostart.sh # 自启脚本测试（10 断言）
 ```
 
 作为 WorkBuddy skill 使用时，把整个仓库放到 `~/.workbuddy/skills/tcl-tv-adb-tuning/`。技能设为手动调用（`disable-model-invocation: true`），不会自动触发。
@@ -111,7 +136,9 @@ printf 'id\n' | adb -s 192.168.168.11:15556 shell tclsu
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 电视 adb `offline` | 手机 nc 中继被清掉 | 手机 `pidof nc` 查；重建中继；端口从截图重新读 |
+| 电视 adb `offline`（走 ZT 直连） | ZT daemon 被 SIGHUP 杀掉 | 电视 `pidof zerotier-one`；setsid 重启 + 重建 tun 节点 |
+| ping 通 ZT 地址但 adb 超时 | adb server 残留坏状态 | `adb kill-server && adb start-server` 再 connect |
+| 手机中继 `offline` | 手机 nc 中继被清掉 | 手机 `pidof nc` 查；重建中继；端口从截图重新读 |
 | `pm disable-user` 报 Killed 137 | 无 root，TCL ROM 拦截 | 用 `tclsu` 提权后重试 |
 | `tclsu -c '...'` 报 no such file | 后门不支持带空格的 `-c` 串 | `printf 'cmd\n' \| adb shell tclsu` 逐行喂 |
 | `INSTALL_FAILED_VERIFICATION_FAILURE` | framework 层校验 | root 下 `cp` 到 `/system/app` + `chmod 644` + 重启 |
