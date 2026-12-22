@@ -36,7 +36,7 @@ adb -s 192.168.168.10:5555 shell getprop ro.product.model   # rtd299x_tv030
 - ping 通但 adb 超时：先 `adb kill-server && adb start-server`。
 - daemon 被 SIGHUP 杀掉：`pidof zerotier-one` 为空时，用 `setsid` 重启（**不能用 `&`**，会被管道退出信号杀掉；`setsid -f` 在此 busybox 不支持）。
 - 重启后 `/dev/net/tun` 消失，需 `mknod /dev/net/tun c 10 200` + `chmod 666`。
-- 开机自启已部署在 `/system/etc/install-recovery.sh`（`flash_recovery` 钩子），脚本 `scripts/install-recovery.sh`。
+- 开机自启已部署在 `/system/etc/install-recovery.sh`（`flash_recovery` 钩子），脚本 `scripts/install-recovery.sh`，已真实重启验证（开机 30 秒内 ZT 直连恢复；`ztd.log` 早期可能有一条 `sendto: Network unreachable`，daemon 自动自愈）。
 
 **备用：手机 nc 中继**（无 ZT 直连时）：
 1. 从手机「无线调试」页读当前端口（**每次重开都会变**，历史值 41657→42453→37459→34729→43897→43759→33549）。

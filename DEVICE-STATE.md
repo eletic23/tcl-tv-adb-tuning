@@ -2,7 +2,7 @@
 
 记录 `rtd299x_tv030` 这台电视**实际做过哪些改动**，以及每项的回滚方式。方法论见 `SKILL.md`，本文件只记状态。
 
-> 最后更新：2026-12-21
+> 最后更新：2026-12-22
 > 重要分水岭：2026-12-20 20:21 用户恢复出厂。此前的屏保/动画设置、清缓存、`pm clear` 桌面、卸 TCL 教育包全部被重置。以下只列恢复出厂后重做的、当前有效的操作。
 
 ## 设备与链路
@@ -12,7 +12,7 @@
 | 型号 | TCL `rtd299x_tv030`，Android 4.2.1 / API 17，约 1GB RAM |
 | 电视 adb（主） | ZT 直连 `192.168.168.10:5555`，2026-12-22 起为主链路 |
 | 电视 adb（备） | 局域网 `192.168.10.6:5555`（历史上变过 IP，每次重新扫） |
-| 电视 ZT daemon | Official armhf 静态二进制 `/data/local/zerotier/zerotier-one`，节点 ID `869cba2fc1`，RSS 5.6MB；setsid 启动，开机自启脚本 `/system/etc/install-recovery.sh` |
+| 电视 ZT daemon | Official armhf 静态二进制 `/data/local/zerotier/zerotier-one`，节点 ID `869cba2fc1`，RSS 约 5.5MB；setsid 启动，开机自启脚本 `/system/etc/install-recovery.sh`（12-22 重启实测通过） |
 | 手机（备用） | Mi14Pro，无 root，ZT `192.168.168.11`，局域网 IP 变过 `192.168.10.3` / `192.168.10.5`，仅无 ZT 直连时做中继 |
 | 手机 adb 端口 | 每次重开随机，历史值 41657→42453→37459→34729→43897→43759→33549 |
 | 中继（备用） | 手机 `nc -L -p 15556 -s 192.168.168.11 nc 192.168.10.6 5555`，电脑连 `192.168.168.11:15556` |
@@ -161,6 +161,25 @@ Root 下 `pm disable <包>/<组件>`，只禁组件，应用本体可用。回�
 | 开机自启进程 | 90 秒内 105 个 | 6 个自启 APK 删除后对应进程消失 |
 
 卡顿根因是开机自启太多，不是单个应用。空闲内存提升主要来自禁用 + 物理删自启 APK + 重启。
+
+## 2026-12-22 重启验证（全量持久化确认）
+
+重启命令：`printf 'reboot\nexit\n' | adb -s 192.168.168.10:5555 shell tclsu`（shell 用户直接 `reboot` 报 `Operation not permitted`）。
+
+| 检查项 | 结果 |
+|---|---|
+| ZT 开机自启 | 通过。开机 30 秒后 `192.168.168.10:5555` 直连恢复；daemon PID 1463（PPID 796 = init 拉起的 `/system/bin/sh`，即 `install-recovery.sh`），`ztr4nw2yen` 接口 `192.168.168.10/24`，MAC `aa:4a:3b:9d:83:0b` 不变 |
+| `/dev/net/tun` | 重建成功，权限 `crw-rw-rw- root root 10,200` |
+| `ztd.log` | 仅一行 `sendto: Network unreachable`（init 早期网络尚未就绪），daemon 自动重连自愈，不影响最终连通 |
+| root | `/system/xbin/tclsu` 重启后仍可用，`id` 返回 uid=0 |
+| 包级禁用 | `pm list -d` 20 个，与重启前一致 |
+| 组件禁用 | 开机自启接收器 10 / 10 仍 `DISABLED`（复查 `scan_autostart.sh`）；酷喵 `disabledComponents` 20 个（19 保活 + `TotalActionReceiver`）、`ChannelService` 仍 enabled；极光 4 个全在禁用状态 |
+| 默认桌面 | `/data/system/users/0/package-restrictions.xml` 的 `<preferred-activities>` 仍为 `app.orchard.tv.lite/.HomeActivity`；开机第一屏为 TCL `cyberui/.MainActivity`，按 HOME 进 Aerial Lite |
+| 投屏组 | `com.dongle.server`、`com.tcl.airplay.sink`、`com.tcl.airplay.audioSink` 均保留且进程在跑 |
+| 酷喵守护 | 开机后有 `com.cibn.tv` 进程（PID 2276），`am force-stop com.cibn.tv` 后 T+3/8/18 秒均 `GONE`，不复活 |
+| 空闲内存 | 重启后稳定 `MemFree` 约 235MB（重启前 109MB、出厂基线 54MB） |
+
+至此 `install-recovery.sh` 的真实 init 开机自启不再是「模拟验证」，全部禁用项与桌面设置均经真实重启确认持久化。
 
 ## 回滚总原则
 

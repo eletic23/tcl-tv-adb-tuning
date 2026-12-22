@@ -41,7 +41,7 @@ Android 4.2 / API 17 老电视的 adb 实战手册：电视直连 ZeroTier、`tc
 | 手机（备用） | 无 root，装 ZeroTier 和 toybox `nc`，同时连 ZeroTier 与电视局域网，仅无 ZT 直连时做中继 |
 | 网络 | 电视 ZT `192.168.168.10`（主）；手机 ZT `192.168.168.11`（备）；电视局域网 `192.168.10.6` |
 | 已验证工具 | `tclsu` 提权、`pm disable-user`、`pm disable <包>/<组件>`、物理删 `/system/app/*.apk`、ZeroTier armhf 静态二进制 |
-| 自启服务 | `/system/etc/install-recovery.sh`（`flash_recovery` 钩子）拉起 ZT daemon，setsid 脱离终端 |
+| 自启服务 | `/system/etc/install-recovery.sh`（`flash_recovery` 钩子）拉起 ZT daemon，setsid 脱离终端，2026-12-22 重启实测通过 |
 
 ## 本机实测台账
 
